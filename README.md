@@ -3,6 +3,8 @@
 > Built for **HackTheFashion Global ’26** (**Track 1: Try-On Commerce**)  
 > Powered by the **Clothsy AI Virtual Try-On API** (`clothsy-ai` official TypeScript SDK) + Next.js 15 App Router
 
+![FitLoop Commerce Live Virtual Try-On Showcase](./docs/screenshots/fitloop_live_tryon_showcase.png)
+
 ---
 
 ## The Problem

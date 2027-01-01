@@ -106,6 +106,7 @@ export async function POST(req: NextRequest) {
         const credits = await fetchCredits(apiKey);
         return NextResponse.json({
           ...meta,
+          resultUrl: `/api/cache/${hash}`,
           cached: true,
           elapsedMs: Date.now() - startedAt,
           remainingCredits: credits,
@@ -153,7 +154,7 @@ export async function POST(req: NextRequest) {
         await mkdir(CACHE_IMG_DIR, { recursive: true });
         await mkdir(CACHE_META_DIR, { recursive: true });
         await writeFile(path.join(CACHE_IMG_DIR, `${hash}.jpg`), imgBuf);
-        displayUrl = `/tryon-cache/${hash}.jpg`;
+        displayUrl = `/api/cache/${hash}`;
         await writeFile(
           path.join(CACHE_META_DIR, `${hash}.json`),
           JSON.stringify(

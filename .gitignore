@@ -5,4 +5,5 @@ out/
 .env.local
 .env*.local
 .cache/
+public/tryon-cache/
 .DS_Store
