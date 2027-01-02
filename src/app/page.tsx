@@ -1,5 +1,7 @@
 "use client";
 
+import { Discover } from "./discover";
+import { Measure } from "./measure";
 import { useBag } from "./bag";
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -102,8 +104,14 @@ export default function FitLoopStudio() {
   const handleGarmentUpload = (file: File | null) => {
     setCurrentResult(null);
     setCustomGarmentFile(file);
+    setCustomGarmentTitle("");
     setCustomGarmentUrl(file ? URL.createObjectURL(file) : "");
   };
+
+  function chooseSize(size: string) {
+    setSelectedSize(size);
+    if (currentResult?.garmentSku === activeGarment.sku) setCurrentResult({ ...currentResult, size });
+  }
 
   const runTryOn = async () => {
     if (!consentChecked) {
@@ -187,10 +195,10 @@ export default function FitLoopStudio() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-stone-900">
+    <div className="min-h-screen bg-[#f5f7f7] text-stone-900">
       {bag.panel}
       {/* Editorial Top Header */}
-      <header className="lg:sticky top-0 z-30 border-b border-stone-200/90 bg-[#FAF8F5]/95 backdrop-blur">
+      <header className="lg:sticky top-0 z-30 border-b border-stone-200/90 bg-[#f5f7f7]/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-stone-900 text-white">
@@ -201,20 +209,20 @@ export default function FitLoopStudio() {
                 FitLoop <span className="font-normal text-stone-500">Commerce</span>
               </h1>
               <p className="text-xs text-stone-500">
-                Try-On Commerce · Powered by Clothsy AI Virtual Try-On API
+                Virtual fitting studio
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs">
-            <div className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 font-medium text-emerald-800">
+            <div className={"hidden lg:flex items-center gap-2 rounded-full border px-3.5 py-1.5 font-medium " + (account?.credits != null ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "bg-white text-stone-600")}>
               <span className="h-2 w-2 rounded-full bg-current" />
               Clothsy AI
               {account?.credits !== null && account?.credits !== undefined
                 ? ` · ${account.credits} credits`
                 : account ? " · Unavailable" : " · Checking..."}
             </div>
-            <button disabled={!lookbook.length} onClick={() => document.getElementById("looks")?.scrollIntoView()} className="flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 font-medium text-stone-700">
+            <button disabled={!lookbook.length} onClick={() => document.getElementById("looks")?.scrollIntoView()} className="flex disabled:hidden items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 font-medium text-stone-700">
               <Bookmark className="h-3.5 w-3.5" />
               Lookbook ({lookbook.length})
             </button>
@@ -226,13 +234,88 @@ export default function FitLoopStudio() {
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-6 py-8 lg:grid-cols-12">
+      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-4 px-3 py-4 sm:px-6 lg:grid-cols-12">
         {/* Left Column: Shopper Photo + Garment Selector */}
-        <fieldset disabled={loading} className="min-w-0 space-y-6 lg:col-span-5">
-          {/* Step 1: Shopper / Model */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+        <fieldset disabled={loading} className="min-w-0 space-y-3 lg:col-span-5">
+          {/* Step 2: Garment Catalog */}
+          <div className="rounded-xl border border-stone-200 bg-white p-4">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-stone-900">1. Select Model or Upload Your Photo</h2>
+              <h2 className="text-xl font-semibold tracking-tight text-stone-900">Find a look</h2>
+              {customGarmentFile && (
+                <button
+                  onClick={() => handleGarmentUpload(null)}
+                  className="text-xs text-stone-500 underline hover:text-stone-900"
+                >
+                  Back to catalog
+                </button>
+              )}
+            </div>
+
+            <Discover selected={customGarmentFile ? "" : activeGarment.id} upload={handleGarmentUpload} choose={g=>{
+              handleGarmentUpload(null);
+              setSelectedGarmentId(g.id);
+              if (!g.sizes.includes(selectedSize)) setSelectedSize("M");
+            }}/>
+            <p className="mt-3 text-sm font-semibold break-words">{activeGarmentTitle}</p>
+            {/* Size pills */}
+            {!customGarmentFile && <>
+            <p className="mt-4 text-xs text-stone-600">{activeGarment.fitNotes}</p>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-stone-600">Preferred Size</span>
+              <div className="flex gap-1.5">
+                {activeGarment.sizes.map((sz) => (
+                  <button
+                    key={sz}
+                    aria-pressed={selectedSize === sz}
+                    onClick={() => chooseSize(sz)}
+                    className={`h-8 w-9 rounded-lg border text-xs font-semibold transition ${
+                      selectedSize === sz
+                        ? "border-stone-900 bg-stone-900 text-white"
+                        : "border-stone-200 bg-white text-stone-700 hover:border-stone-400"
+                    }`}
+                  >
+                    {sz}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button onClick={() => bag.add(activeGarment.sku, selectedSize)}
+              className="mt-3 w-full rounded-xl bg-emerald-800 py-3 text-sm font-semibold text-white hover:bg-emerald-900">
+              Add to bag · {selectedSize} · ${activeGarment.priceUsd}
+            </button>
+            </>}
+
+            {/* Optional custom garment upload */}
+            <div className="mt-4 space-y-2 border-t border-stone-100 pt-3">
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-dashed border-stone-300 bg-stone-50 px-3.5 py-2 text-xs text-stone-600 hover:border-stone-900">
+                <span className="flex items-center gap-2">
+                  <Upload className="h-4 w-4 text-stone-500" />
+                  {customGarmentFile ? customGarmentFile.name : "Or upload custom garment photo (JPG/PNG)"}
+                </span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  className="hidden"
+                  onChange={(e) => handleGarmentUpload(e.target.files?.[0] || null)}
+                />
+              </label>
+              {customGarmentFile && (
+                <input
+                  value={customGarmentTitle}
+                  onChange={(e) => { setCustomGarmentTitle(e.target.value); setCurrentResult(null); }}
+                  placeholder="Garment title (e.g., Cropped olive utility jacket) — improves Clothsy AI placement"
+                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs focus:border-stone-900 focus:outline-none"
+                />
+              )}
+            </div>
+          </div>
+
+          <details className="rounded-xl border bg-white p-4">
+            <summary className="cursor-pointer text-sm font-semibold">My fit · Photo, measurements & 360°</summary>
+            <div className="mt-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-stone-900">Choose a model</h2>
               {customPersonFile && (
                 <button
                   onClick={() => handlePersonUpload(null)}
@@ -280,113 +363,11 @@ export default function FitLoopStudio() {
               />
             </label>
           </div>
-
-          {/* Step 2: Garment Catalog */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-stone-900">2. Choose Garment to Try On</h2>
-              {customGarmentFile && (
-                <button
-                  onClick={() => handleGarmentUpload(null)}
-                  className="text-xs text-stone-500 underline hover:text-stone-900"
-                >
-                  Back to catalog
-                </button>
-              )}
-            </div>
-
-            <div className="space-y-2.5">
-              {GARMENT_CATALOG.map((g) => {
-                const active = !customGarmentFile && selectedGarmentId === g.id;
-                return (
-                  <button
-                    key={g.id}
-                    onClick={() => {
-                      handleGarmentUpload(null);
-                      setSelectedGarmentId(g.id);
-                      if (!g.sizes.includes(selectedSize)) setSelectedSize("M");
-                    }}
-                    className={`flex w-full items-center gap-3.5 rounded-xl border p-2.5 text-left transition ${
-                      active ? "border-stone-900 bg-stone-50 ring-1 ring-stone-900" : "border-stone-200 hover:border-stone-400"
-                    }`}
-                  >
-                    <img src={g.imagePath} alt={g.title} className="h-20 w-16 rounded-lg object-cover" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-xs font-semibold text-stone-900">{g.title}</span>
-                        <span className="text-xs font-bold text-stone-900">${g.priceUsd}</span>
-                      </div>
-                      <div className="mt-0.5 text-[11px] text-stone-500">
-                        {g.brand} · {g.fabric}
-                      </div>
-                      <div className="mt-1 text-[11px] text-emerald-700">
-                        Est. -{g.vtonReturnReductionPct}% return rate with virtual try-on
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Size pills */}
-            {!customGarmentFile && <>
-            <p className="mt-4 text-xs text-stone-600">{activeGarment.fitNotes}</p>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-medium text-stone-600">Preferred Size</span>
-              <div className="flex gap-1.5">
-                {activeGarment.sizes.map((sz) => (
-                  <button
-                    key={sz}
-                    aria-pressed={selectedSize === sz}
-                    onClick={() => {
-                      setSelectedSize(sz);
-                      if (currentResult?.garmentSku === activeGarment.sku) setCurrentResult({ ...currentResult, size: sz });
-                    }}
-                    className={`h-8 w-9 rounded-lg border text-xs font-semibold transition ${
-                      selectedSize === sz
-                        ? "border-stone-900 bg-stone-900 text-white"
-                        : "border-stone-200 bg-white text-stone-700 hover:border-stone-400"
-                    }`}
-                  >
-                    {sz}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <button onClick={() => bag.add(activeGarment.sku, selectedSize)}
-              className="mt-3 w-full rounded-xl bg-emerald-800 py-3 text-sm font-semibold text-white hover:bg-emerald-900">
-              Add to bag · {selectedSize} · ${activeGarment.priceUsd}
-            </button>
-            </>}
-
-            {/* Optional custom garment upload */}
-            <div className="mt-4 space-y-2 border-t border-stone-100 pt-3">
-              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-dashed border-stone-300 bg-stone-50 px-3.5 py-2 text-xs text-stone-600 hover:border-stone-900">
-                <span className="flex items-center gap-2">
-                  <Upload className="h-4 w-4 text-stone-500" />
-                  {customGarmentFile ? customGarmentFile.name : "Or upload custom garment photo (JPG/PNG)"}
-                </span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png"
-                  className="hidden"
-                  onChange={(e) => handleGarmentUpload(e.target.files?.[0] || null)}
-                />
-              </label>
-              {customGarmentFile && (
-                <input
-                  value={customGarmentTitle}
-                  onChange={(e) => { setCustomGarmentTitle(e.target.value); setCurrentResult(null); }}
-                  placeholder="Garment title (e.g., Cropped olive utility jacket) — improves Clothsy AI placement"
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs focus:border-stone-900 focus:outline-none"
-                />
-              )}
-            </div>
-          </div>
+            <Measure product={customGarmentFile ? null : activeGarment} useSize={chooseSize}/>
+          </details>
 
           {/* Step 3: Consent & Trigger */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+          <div className="rounded-xl border border-stone-200 bg-white p-4">
             <label className="flex cursor-pointer items-start gap-2.5 text-xs text-stone-600">
               <input
                 type="checkbox"
@@ -395,9 +376,7 @@ export default function FitLoopStudio() {
                 className="mt-0.5 h-4 w-4 accent-stone-900"
               />
               <span>
-                <strong className="text-stone-900">Responsible AI Consent:</strong> I confirm the person in the photo is
-                an adult who has consented to AI virtual try-on processing (sent as{" "}
-                <code className="rounded bg-stone-100 px-1">consent: true</code>).
+                I confirm the adult pictured consents to virtual try-on with Clothsy AI.
               </span>
             </label>
 
@@ -421,12 +400,12 @@ export default function FitLoopStudio() {
         </fieldset>
 
         {/* Right Column: Interactive Before/After Mirror, Lookbook & Retail ROI */}
-        <section className="min-w-0 space-y-6 lg:col-span-7">
+        <section className="min-w-0 space-y-3 lg:col-span-7">
           {/* Interactive Virtual Fitting Mirror */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+          <div className="rounded-xl border border-stone-200 bg-white p-4">
             <div id="mirror" className="mb-4 flex scroll-mt-48 flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-semibold text-stone-900">Interactive Virtual Fitting Room</h2>
+                <h2 className="text-base font-semibold text-stone-900">Fitting room</h2>
                 <p className="text-xs text-stone-500">
                   {currentResult
                     ? `Drag slider to compare original photo vs. Clothsy AI output · ${(currentResult.elapsedMs / 1000).toFixed(1)}s`
@@ -506,31 +485,31 @@ export default function FitLoopStudio() {
                     max={100}
                     value={sliderPos}
                     onChange={(e) => setSliderPos(Number(e.target.value))}
-                    className="flex-1 accent-stone-900"
+                    aria-label="Before and after" className="min-w-0 flex-1 accent-stone-900"
                   />
                   <span>AI Try-On</span>
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-2">
                 <div className="overflow-hidden rounded-xl border border-stone-200 bg-stone-50">
                   <div className="border-b border-stone-200 px-3 py-2 text-xs font-medium text-stone-600">
-                    Selected Shopper
+                    Shopper
                   </div>
                   <img
                     src={activePersonPreview}
                     alt="Selected shopper"
-                    className="h-80 w-full object-cover object-top"
+                    className="h-48 sm:h-96 w-full object-cover object-top"
                   />
                 </div>
                 <div className="overflow-hidden rounded-xl border border-stone-200 bg-stone-50">
                   <div className="border-b border-stone-200 px-3 py-2 text-xs font-medium text-stone-600">
-                    {customGarmentFile ? "Custom garment · Preview only" : `Selected garment · $${activeGarment.priceUsd}`}
+                    {customGarmentFile ? "Custom garment · Preview only" : `Garment · $${activeGarment.priceUsd}`}
                   </div>
                   <img
                     src={customGarmentUrl || activeGarment.imagePath}
                     alt={activeGarmentTitle}
-                    className="h-80 w-full object-cover"
+                    className="h-48 sm:h-96 w-full object-contain"
                   />
                 </div>
               </div>
@@ -539,7 +518,7 @@ export default function FitLoopStudio() {
 
           {/* Saved Lookbook A/B Comparison */}
           {lookbook.length > 0 && (
-            <div id="looks" className="scroll-mt-48 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+            <div id="looks" className="scroll-mt-48 rounded-xl border border-stone-200 bg-white p-4">
               <h3 className="mb-3 text-sm font-semibold text-stone-900">
                 Saved Lookbook Comparison ({lookbook.length})
               </h3>
@@ -566,7 +545,8 @@ export default function FitLoopStudio() {
           )}
 
           {/* Business Impact: Return-Risk & Sustainability ROI Calculator */}
-          {!customGarmentFile && <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+          {!customGarmentFile && <details className="rounded-xl border border-stone-200 bg-white p-4">
+            <summary className="mb-2 cursor-pointer text-sm font-medium">For retailers · Impact calculator</summary>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="flex items-center gap-2 text-sm font-semibold text-stone-900">
@@ -630,7 +610,7 @@ export default function FitLoopStudio() {
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
               Assumes a {activeGarment.vtonReturnReductionPct}% relative reduction for try-on orders. Gross savings exclude AI costs.
             </div>
-          </div>}
+          </details>}
         </section>
       </main>
     </div>

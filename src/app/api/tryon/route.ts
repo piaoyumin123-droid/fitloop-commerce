@@ -99,7 +99,9 @@ export async function POST(req: NextRequest) {
       .digest("hex")
       .slice(0, 24);
 
-    if (!forceFresh) {
+    // 用户上传的图片及其试穿结果不进入本地公共缓存。
+    const cacheable = !personFile && !garmentFile && !process.env.VERCEL;
+    if (cacheable && !forceFresh) {
       try {
         const metaRaw = await readFile(path.join(CACHE_META_DIR, `${hash}.json`), "utf-8");
         const meta = JSON.parse(metaRaw);
@@ -147,34 +149,36 @@ export async function POST(req: NextRequest) {
 
     // 3. Persist generated try-on image locally when writable (extends beyond 24h TTL & saves credits)
     let displayUrl = tryon.resultUrl;
-    try {
-      const imgRes = await fetch(tryon.resultUrl);
-      if (imgRes.ok) {
-        const imgBuf = Buffer.from(await imgRes.arrayBuffer());
-        await mkdir(CACHE_IMG_DIR, { recursive: true });
-        await mkdir(CACHE_META_DIR, { recursive: true });
-        await writeFile(path.join(CACHE_IMG_DIR, `${hash}.jpg`), imgBuf);
-        displayUrl = `/api/cache/${hash}`;
-        await writeFile(
-          path.join(CACHE_META_DIR, `${hash}.json`),
-          JSON.stringify(
-            {
-              tryonId: tryon.id,
-              cacheKey: hash,
-              garmentTitle,
-              resultUrl: displayUrl,
-              remoteUrl: tryon.resultUrl,
-              aiLabel: "AI-generated virtual try-on by Clothsy AI",
-              createdAt: new Date().toISOString(),
-            },
-            null,
-            2
-          ),
-          "utf-8"
-        );
+    if (cacheable) {
+      try {
+        const imgRes = await fetch(tryon.resultUrl);
+        if (imgRes.ok) {
+          const imgBuf = Buffer.from(await imgRes.arrayBuffer());
+          await mkdir(CACHE_IMG_DIR, { recursive: true });
+          await mkdir(CACHE_META_DIR, { recursive: true });
+          await writeFile(path.join(CACHE_IMG_DIR, `${hash}.jpg`), imgBuf);
+          displayUrl = `/api/cache/${hash}`;
+          await writeFile(
+            path.join(CACHE_META_DIR, `${hash}.json`),
+            JSON.stringify(
+              {
+                tryonId: tryon.id,
+                cacheKey: hash,
+                garmentTitle,
+                resultUrl: displayUrl,
+                remoteUrl: tryon.resultUrl,
+                aiLabel: "AI-generated virtual try-on by Clothsy AI",
+                createdAt: new Date().toISOString(),
+              },
+              null,
+              2
+            ),
+            "utf-8"
+          );
+        }
+      } catch {
+        // Serverless read-only FS fallback: use Clothsy CDN URL directly
       }
-    } catch {
-      // Serverless read-only FS fallback: use Clothsy CDN URL directly
     }
 
     const remainingCredits = await fetchCredits(apiKey);

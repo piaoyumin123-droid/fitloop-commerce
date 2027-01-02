@@ -45,3 +45,9 @@ Open `http://localhost:3001`, confirm the live Clothsy AI credit badge in the he
 ## License
 
 Released under the **MIT License** — see [`LICENSE`](./LICENSE).
+
+### Search and fit tools
+
+Search 12 demo styles by category, color, SKU or Chinese keywords. The camera compares local image pixels against the catalog. Only identical files are marked as the same image. Other results are visual suggestions, not verified product IDs. The nine additional catalog images are from [DummyJSON](https://dummyjson.com/products), IDs 83, 85–87, 164–165 and 177–179. Names, prices and impact estimates are illustrative.
+
+Open **My fit** to enter measurements in cm. Example XS limits are 84 cm chest, 68 cm waist and 90 cm hips (dresses only), increasing 6 cm per size. The rotating mannequin is a proportion and pose study. Neither measurements nor poses are sent to the photo-generation API. App-managed disk caching is restricted to presets outside Vercel. Uploaded try-ons use the provider's result URL.
