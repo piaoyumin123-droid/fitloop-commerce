@@ -1,5 +1,6 @@
 "use client";
 
+import { useBag } from "./bag";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Bookmark,
@@ -33,6 +34,11 @@ interface TryOnResult {
   elapsedMs: number;
   remainingCredits: number | null;
   personPreviewUrl: string;
+  modelId: string;
+  personFile: File | null;
+  garmentFile: File | null;
+  garmentPreviewUrl: string;
+  catalogId: string;
   garmentSku: string;
   priceUsd: number;
   size: string;
@@ -50,7 +56,7 @@ export default function FitLoopStudio() {
   const [customGarmentTitle, setCustomGarmentTitle] = useState<string>("");
 
   const [selectedSize, setSelectedSize] = useState<string>("M");
-  const [consentChecked, setConsentChecked] = useState<boolean>(true);
+  const [consentChecked, setConsentChecked] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [statusStep, setStatusStep] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string>("");
@@ -58,7 +64,8 @@ export default function FitLoopStudio() {
   const [currentResult, setCurrentResult] = useState<TryOnResult | null>(null);
   const [sliderPos, setSliderPos] = useState<number>(62);
   const [lookbook, setLookbook] = useState<TryOnResult[]>([]);
-  const [bagCount, setBagCount] = useState<number>(0);
+  const bag = useBag();
+  const [adoption, setAdoption] = useState(50);
   const [monthlyOrders, setMonthlyOrders] = useState<number>(2000);
 
   useEffect(() => {
@@ -78,7 +85,7 @@ export default function FitLoopStudio() {
     [selectedGarmentId]
   );
 
-  const roi = useMemo(() => computeRetailRoi(activeGarment, monthlyOrders), [activeGarment, monthlyOrders]);
+  const roi = useMemo(() => computeRetailRoi(activeGarment, monthlyOrders, adoption), [activeGarment, monthlyOrders, adoption]);
 
   const activePersonPreview = customPersonUrl || activeModel.imagePath;
   const activeGarmentTitle = customGarmentFile
@@ -86,11 +93,14 @@ export default function FitLoopStudio() {
     : activeGarment.title;
 
   const handlePersonUpload = (file: File | null) => {
+    setConsentChecked(false);
+    setCurrentResult(null);
     setCustomPersonFile(file);
     setCustomPersonUrl(file ? URL.createObjectURL(file) : "");
   };
 
   const handleGarmentUpload = (file: File | null) => {
+    setCurrentResult(null);
     setCustomGarmentFile(file);
     setCustomGarmentUrl(file ? URL.createObjectURL(file) : "");
   };
@@ -130,8 +140,13 @@ export default function FitLoopStudio() {
       const nextResult: TryOnResult = {
         ...data,
         personPreviewUrl: activePersonPreview,
+        modelId: selectedModelId,
+        personFile: customPersonFile,
+        garmentFile: customGarmentFile,
+        garmentPreviewUrl: customGarmentUrl,
+        catalogId: selectedGarmentId,
         garmentSku: customGarmentFile ? "CUSTOM-ITEM" : activeGarment.sku,
-        priceUsd: activeGarment.priceUsd,
+        priceUsd: customGarmentFile ? 0 : activeGarment.priceUsd,
         size: selectedSize,
       };
       setCurrentResult(nextResult);
@@ -151,14 +166,31 @@ export default function FitLoopStudio() {
   const saveToLookbook = () => {
     if (!currentResult) return;
     setLookbook((prev) =>
-      prev.some((x) => x.cacheKey === currentResult.cacheKey) ? prev : [currentResult, ...prev].slice(0, 4)
+      [currentResult, ...prev.filter(x => x.cacheKey !== currentResult.cacheKey)].slice(0, 4)
     );
   };
 
+  // 恢复同一套试穿输入，避免预览、加购和测算指向不同商品。
+  function restoreLook(item: TryOnResult) {
+    if (item.personPreviewUrl !== activePersonPreview) setConsentChecked(false);
+    setSelectedModelId(item.modelId);
+    setCustomPersonFile(item.personFile);
+    setCustomPersonUrl(item.personFile ? item.personPreviewUrl : "");
+    setSelectedGarmentId(item.catalogId);
+    setCustomGarmentFile(item.garmentFile);
+    setCustomGarmentUrl(item.garmentPreviewUrl);
+    setCustomGarmentTitle(item.garmentFile ? item.garmentTitle : "");
+    setSelectedSize(item.size);
+    setCurrentResult(item);
+    setErrorMsg("");
+    document.getElementById("mirror")?.scrollIntoView();
+  }
+
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-stone-900">
+      {bag.panel}
       {/* Editorial Top Header */}
-      <header className="sticky top-0 z-30 border-b border-stone-200/90 bg-[#FAF8F5]/95 backdrop-blur">
+      <header className="lg:sticky top-0 z-30 border-b border-stone-200/90 bg-[#FAF8F5]/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-stone-900 text-white">
@@ -176,27 +208,27 @@ export default function FitLoopStudio() {
 
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <div className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 font-medium text-emerald-800">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              Clothsy AI Live
+              <span className="h-2 w-2 rounded-full bg-current" />
+              Clothsy AI
               {account?.credits !== null && account?.credits !== undefined
-                ? ` · ${account.credits} Credits`
-                : " · Checking..."}
+                ? ` · ${account.credits} credits`
+                : account ? " · Unavailable" : " · Checking..."}
             </div>
-            <div className="flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 font-medium text-stone-700">
+            <button disabled={!lookbook.length} onClick={() => document.getElementById("looks")?.scrollIntoView()} className="flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 font-medium text-stone-700">
               <Bookmark className="h-3.5 w-3.5" />
               Lookbook ({lookbook.length})
-            </div>
-            <div className="flex items-center gap-1.5 rounded-full bg-stone-900 px-3.5 py-1.5 font-medium text-white">
+            </button>
+            <button onClick={bag.open} className="flex items-center gap-1.5 rounded-full bg-stone-900 px-3.5 py-1.5 font-medium text-white">
               <ShoppingBag className="h-3.5 w-3.5" />
-              Bag ({bagCount})
-            </div>
+              Bag ({bag.count})
+            </button>
           </div>
         </div>
       </header>
 
       <main className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-6 py-8 lg:grid-cols-12">
         {/* Left Column: Shopper Photo + Garment Selector */}
-        <section className="space-y-6 lg:col-span-5">
+        <fieldset disabled={loading} className="min-w-0 space-y-6 lg:col-span-5">
           {/* Step 1: Shopper / Model */}
           <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
@@ -272,6 +304,7 @@ export default function FitLoopStudio() {
                     onClick={() => {
                       handleGarmentUpload(null);
                       setSelectedGarmentId(g.id);
+                      if (!g.sizes.includes(selectedSize)) setSelectedSize("M");
                     }}
                     className={`flex w-full items-center gap-3.5 rounded-xl border p-2.5 text-left transition ${
                       active ? "border-stone-900 bg-stone-50 ring-1 ring-stone-900" : "border-stone-200 hover:border-stone-400"
@@ -296,13 +329,19 @@ export default function FitLoopStudio() {
             </div>
 
             {/* Size pills */}
-            <div className="mt-4 flex items-center justify-between">
+            {!customGarmentFile && <>
+            <p className="mt-4 text-xs text-stone-600">{activeGarment.fitNotes}</p>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-stone-600">Preferred Size</span>
               <div className="flex gap-1.5">
                 {activeGarment.sizes.map((sz) => (
                   <button
                     key={sz}
-                    onClick={() => setSelectedSize(sz)}
+                    aria-pressed={selectedSize === sz}
+                    onClick={() => {
+                      setSelectedSize(sz);
+                      if (currentResult?.garmentSku === activeGarment.sku) setCurrentResult({ ...currentResult, size: sz });
+                    }}
                     className={`h-8 w-9 rounded-lg border text-xs font-semibold transition ${
                       selectedSize === sz
                         ? "border-stone-900 bg-stone-900 text-white"
@@ -314,6 +353,12 @@ export default function FitLoopStudio() {
                 ))}
               </div>
             </div>
+
+            <button onClick={() => bag.add(activeGarment.sku, selectedSize)}
+              className="mt-3 w-full rounded-xl bg-emerald-800 py-3 text-sm font-semibold text-white hover:bg-emerald-900">
+              Add to bag · {selectedSize} · ${activeGarment.priceUsd}
+            </button>
+            </>}
 
             {/* Optional custom garment upload */}
             <div className="mt-4 space-y-2 border-t border-stone-100 pt-3">
@@ -332,7 +377,7 @@ export default function FitLoopStudio() {
               {customGarmentFile && (
                 <input
                   value={customGarmentTitle}
-                  onChange={(e) => setCustomGarmentTitle(e.target.value)}
+                  onChange={(e) => { setCustomGarmentTitle(e.target.value); setCurrentResult(null); }}
                   placeholder="Garment title (e.g., Cropped olive utility jacket) — improves Clothsy AI placement"
                   className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs focus:border-stone-900 focus:outline-none"
                 />
@@ -373,23 +418,24 @@ export default function FitLoopStudio() {
 
             {statusStep && <p className="mt-2.5 text-center text-xs text-stone-500">{statusStep}</p>}
           </div>
-        </section>
+        </fieldset>
 
         {/* Right Column: Interactive Before/After Mirror, Lookbook & Retail ROI */}
-        <section className="space-y-6 lg:col-span-7">
+        <section className="min-w-0 space-y-6 lg:col-span-7">
           {/* Interactive Virtual Fitting Mirror */}
           <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div id="mirror" className="mb-4 flex scroll-mt-48 flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-semibold text-stone-900">Interactive Virtual Fitting Room</h2>
                 <p className="text-xs text-stone-500">
                   {currentResult
                     ? `Drag slider to compare original photo vs. Clothsy AI output · ${(currentResult.elapsedMs / 1000).toFixed(1)}s`
-                    : "Select a garment on the left and click Try On to generate a realistic virtual fitting."}
+                    : "Select a garment and click Try On to generate a realistic virtual fitting."}
                 </p>
               </div>
               {currentResult && (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <strong className="w-full break-words text-sm">{currentResult.garmentTitle}</strong>
                   <span className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-medium text-stone-600">
                     {currentResult.cached ? "Idempotent Cache Hit (0 Credits)" : "Live Clothsy API (1 Credit)"}
                   </span>
@@ -400,13 +446,13 @@ export default function FitLoopStudio() {
                     <Bookmark className="h-3.5 w-3.5" />
                     Save Look
                   </button>
-                  <button
-                    onClick={() => setBagCount((c) => c + 1)}
+                  {currentResult.priceUsd > 0 && <button
+                    onClick={() => bag.add(currentResult.garmentSku, currentResult.size)}
                     className="flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
                   >
                     <Check className="h-3.5 w-3.5" />
                     Add Size {currentResult.size} (${currentResult.priceUsd})
-                  </button>
+                  </button>}
                 </div>
               )}
             </div>
@@ -479,7 +525,7 @@ export default function FitLoopStudio() {
                 </div>
                 <div className="overflow-hidden rounded-xl border border-stone-200 bg-stone-50">
                   <div className="border-b border-stone-200 px-3 py-2 text-xs font-medium text-stone-600">
-                    Selected Garment · ${activeGarment.priceUsd}
+                    {customGarmentFile ? "Custom garment · Preview only" : `Selected garment · $${activeGarment.priceUsd}`}
                   </div>
                   <img
                     src={customGarmentUrl || activeGarment.imagePath}
@@ -493,32 +539,34 @@ export default function FitLoopStudio() {
 
           {/* Saved Lookbook A/B Comparison */}
           {lookbook.length > 0 && (
-            <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+            <div id="looks" className="scroll-mt-48 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
               <h3 className="mb-3 text-sm font-semibold text-stone-900">
                 Saved Lookbook Comparison ({lookbook.length})
               </h3>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {lookbook.map((item) => (
-                  <button
-                    key={item.cacheKey}
-                    onClick={() => setCurrentResult(item)}
-                    className="overflow-hidden rounded-xl border border-stone-200 text-left transition hover:border-stone-900"
+                  <div key={item.cacheKey} className="min-w-0">
+                  <button disabled={loading}
+                    onClick={() => restoreLook(item)}
+                    className="w-full overflow-hidden rounded-xl border border-stone-200 text-left transition hover:border-stone-900"
                   >
                     <img src={item.resultUrl} alt={item.garmentTitle} className="h-44 w-full object-cover object-top" />
                     <div className="p-2">
                       <div className="truncate text-[11px] font-semibold text-stone-900">{item.garmentTitle}</div>
                       <div className="text-[10px] text-stone-500">
-                        Size {item.size} · ${item.priceUsd}
+                        {item.priceUsd ? `Size ${item.size} · $${item.priceUsd}` : "Custom"} · AI by Clothsy
                       </div>
                     </div>
                   </button>
+                  <button className="block py-2 text-xs underline" onClick={() => setLookbook(prev => prev.filter(x => x.cacheKey !== item.cacheKey))}>Remove look</button>
+                  </div>
                 ))}
               </div>
             </div>
           )}
 
           {/* Business Impact: Return-Risk & Sustainability ROI Calculator */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+          {!customGarmentFile && <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="flex items-center gap-2 text-sm font-semibold text-stone-900">
@@ -526,17 +574,18 @@ export default function FitLoopStudio() {
                   Merchant Return-Risk & Carbon Impact Calculator
                 </h3>
                 <p className="text-xs text-stone-500">
-                  Quantifying commercial ROI for <strong className="text-stone-700">{activeGarment.title}</strong>{" "}
+                  Illustrative estimates for <strong className="text-stone-700">{activeGarment.title}</strong>{" "}
                   (baseline return rate {activeGarment.baselineReturnRatePct}% → {roi.projectedReturnRatePct}%).
                 </p>
               </div>
               <div className="text-xs font-semibold text-stone-700">
-                {monthlyOrders.toLocaleString()} orders/mo
+                {monthlyOrders.toLocaleString("en-US")} orders/mo
               </div>
             </div>
 
             <input
               type="range"
+              aria-label="Monthly orders"
               min={500}
               max={10000}
               step={250}
@@ -545,20 +594,25 @@ export default function FitLoopStudio() {
               className="mt-3 w-full accent-stone-900"
             />
 
+            <label className="mt-3 block text-xs font-medium">
+              Try-on adoption · {adoption}% of orders
+              <input type="range" min={0} max={100} step={5} value={adoption}
+                onChange={e => setAdoption(Number(e.target.value))} className="mt-2 w-full accent-emerald-700" />
+            </label>
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="rounded-xl border border-stone-200 bg-stone-50 p-3.5">
                 <div className="text-[11px] uppercase tracking-wider text-stone-500">Returns Prevented / Mo</div>
                 <div className="mt-1 text-2xl font-bold text-stone-900">
-                  {roi.returnsPrevented.toLocaleString()}
+                  {roi.returnsPrevented.toLocaleString("en-US")}
                 </div>
                 <div className="text-[11px] text-stone-500">Out of {roi.baselineReturns} baseline returns</div>
               </div>
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5">
                 <div className="text-[11px] uppercase tracking-wider text-emerald-800">Annual Logistics Saved</div>
                 <div className="mt-1 text-2xl font-bold text-emerald-800">
-                  ${roi.annualSavingsUsd.toLocaleString()}
+                  ${roi.annualSavingsUsd.toLocaleString("en-US")}
                 </div>
-                <div className="text-[11px] text-emerald-700">${roi.monthlySavingsUsd.toLocaleString()} / month</div>
+                <div className="text-[11px] text-emerald-700">${roi.monthlySavingsUsd.toLocaleString("en-US")} / month</div>
               </div>
               <div className="rounded-xl border border-stone-200 bg-stone-50 p-3.5">
                 <div className="flex items-center gap-1 text-[11px] uppercase tracking-wider text-stone-500">
@@ -566,7 +620,7 @@ export default function FitLoopStudio() {
                   Annual CO₂ Avoided
                 </div>
                 <div className="mt-1 text-2xl font-bold text-stone-900">
-                  {roi.annualCo2SavedKg.toLocaleString()} kg
+                  {roi.annualCo2SavedKg.toLocaleString("en-US")} kg
                 </div>
                 <div className="text-[11px] text-stone-500">Reverse shipping & repacking</div>
               </div>
@@ -574,9 +628,9 @@ export default function FitLoopStudio() {
 
             <div className="mt-3 flex items-center gap-2 text-[11px] text-stone-500">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-              Server-side Clothsy API integration · SHA-256 idempotent credit protection · AI content labeling compliant
+              Assumes a {activeGarment.vtonReturnReductionPct}% relative reduction for try-on orders. Gross savings exclude AI costs.
             </div>
-          </div>
+          </div>}
         </section>
       </main>
     </div>

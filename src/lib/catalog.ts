@@ -94,14 +94,16 @@ export const GARMENT_CATALOG: GarmentItem[] = [
   },
 ];
 
-export function computeRetailRoi(garment: GarmentItem, monthlyOrders: number) {
+export function computeRetailRoi(garment: GarmentItem, monthlyOrders: number, adoptionPct = 100) {
   const baselineReturns = Math.round((monthlyOrders * garment.baselineReturnRatePct) / 100);
-  const returnsPrevented = Math.round((baselineReturns * garment.vtonReturnReductionPct) / 100);
+  // 只有实际试穿的订单才享受预估退货降幅。
+  const reduction = (adoptionPct / 100) * (garment.vtonReturnReductionPct / 100);
+  const returnsPrevented = Math.round(baselineReturns * reduction);
   const monthlySavingsUsd = Math.round(returnsPrevented * garment.returnLogisticsCostUsd);
   const annualSavingsUsd = monthlySavingsUsd * 12;
   const annualCo2SavedKg = Math.round(returnsPrevented * garment.co2PerReturnKg * 12);
   const projectedReturnRatePct = Number(
-    (garment.baselineReturnRatePct * (1 - garment.vtonReturnReductionPct / 100)).toFixed(1)
+    (garment.baselineReturnRatePct * (1 - reduction)).toFixed(1)
   );
   return {
     baselineReturns,
